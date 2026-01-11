@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>User Panel</title>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-gradient: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --success: #22c55e;
+            --danger: #ef4444;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background-color: var(--bg); color: var(--text-main); overflow-x: hidden; padding-bottom: 80px; }
+
+        /* Header */
+        header {
+            padding: 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: white;
+            border-bottom: 1px solid var(--border);
+        }
+        #u-avatar { width: 45px; height: 45px; border-radius: 50%; object-fit: cover; background: #eee; }
+        .header-info h2 { font-size: 16px; font-weight: 700; }
+        .header-info p { font-size: 12px; color: var(--text-muted); }
+
+        /* Announcement Banner */
+        #announcement-banner {
+            margin: 15px; padding: 12px 15px; border-radius: 12px;
+            background: #fffbeb; border: 1px solid #fef3c7; display: none;
+            position: relative; animation: slideDown 0.3s ease;
+        }
+        #announcement-banner p { font-size: 13px; color: #92400e; padding-right: 20px; }
+        .close-ann { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 18px; color: #92400e; cursor: pointer; }
+
+        /* Balance Card (Theme Matching) */
+        .balance-card {
+            margin: 15px; padding: 25px 20px; border-radius: 20px;
+            background: var(--primary-gradient); color: white;
+            box-shadow: 0 10px 15px -3px rgba(37, 99, 235, 0.2);
+        }
+        .balance-label { font-size: 14px; opacity: 0.9; }
+        .balance-amount { font-size: 36px; font-weight: 800; margin: 5px 0 15px; }
+        .balance-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .btn-action {
+            background: rgba(255, 255, 255, 0.2); border: none; padding: 10px;
+            border-radius: 10px; color: white; font-weight: 600; font-size: 14px;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+        }
+
+        /* Stats Grid */
+        .stats-title { margin: 20px 15px 10px; font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 15px; }
+        .stat-item {
+            background: white; padding: 15px; border-radius: 15px;
+            text-align: center; border: 1px solid var(--border);
+        }
+        .stat-val { display: block; font-size: 18px; font-weight: 700; color: var(--primary); }
+        .stat-lab { display: block; font-size: 11px; color: var(--text-muted); text-transform: uppercase; margin-top: 4px; }
+
+        /* Task Cards */
+        .task-card {
+            background: white; margin: 12px 15px; padding: 15px;
+            border-radius: 15px; border: 1px solid var(--border);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .task-info h4 { font-size: 14px; margin-bottom: 4px; }
+        .task-info span { font-size: 12px; color: var(--text-muted); background: #f1f5f9; padding: 2px 8px; border-radius: 4px; }
+        .task-reward { color: var(--success); font-weight: 700; font-size: 15px; }
+        .btn-claim { background: var(--primary); color: white; border: none; padding: 8px 15px; border-radius: 8px; font-size: 12px; font-weight: 600; }
+        .btn-claim:disabled { background: #cbd5e1; cursor: not-allowed; }
+
+        /* Tabs Navigation */
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; right: 0; height: 65px;
+            background: white; border-top: 1px solid var(--border);
+            display: flex; justify-content: space-around; align-items: center; z-index: 1000;
+        }
+        .nav-item { border: none; background: none; color: var(--text-muted); font-size: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+        .nav-item.active { color: var(--primary); font-weight: 700; }
+        .nav-icon { font-size: 20px; }
+
+        /* Sections */
+        .tab-content { display: none; padding-top: 5px; }
+        .tab-content.active { display: block; }
+
+        /* Form Controls */
+        .input-group { margin: 15px; }
+        .input-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+        input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); outline: none; }
+        .btn-submit { width: 100%; padding: 14px; border-radius: 12px; border: none; background: var(--primary); color: white; font-weight: 700; margin-top: 10px; }
+
+        /* Toasts */
+        #toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: #334155; color: white; padding: 10px 20px; border-radius: 25px; font-size: 13px; display: none; z-index: 2000; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+
+        @keyframes slideDown { from { transform: translateY(-10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <header>
+        <img id="u-avatar" src="" alt="">
+        <div class="header-info">
+            <h2 id="u-name-head">Loading...</h2>
+            <p id="u-id-head">ID: 00000000</p>
+        </div>
+    </header>
+
+    <div id="announcement-banner">
+        <span class="close-ann" onclick="this.parentElement.style.display='none'">×</span>
+        <p id="ann-text"></p>
+    </div>
+
+    <div id="tab-dashboard" class="tab-content active">
+        <div class="balance-card">
+            <p class="balance-label">Available Balance</p>
+            <p class="balance-amount">₹<span id="u-coins">0.00</span></p>
+            <div class="balance-actions">
+                <button class="btn-action" onclick="switchTab('withdraw')">↑ Withdraw</button>
+                <button class="btn-action" onclick="copyRefLink()">Invite Friend</button>
+            </div>
+        </div>
+
+        <div class="stats-title">🏠 Quick Stats</div>
+        <div class="stats-grid">
+            <div class="stat-item"><span class="stat-val" id="u-stat-ref">0</span><span class="stat-lab">Referrals</span></div>
+            <div class="stat-item"><span class="stat-val" id="u-stat-tasks">0</span><span class="stat-lab">Tasks</span></div>
+            <div class="stat-item"><span class="stat-val">₹<span id="u-stat-wd">0</span></span><span class="stat-lab">Withdrawn</span></div>
+            <div class="stat-item"><span class="stat-val" id="u-stat-rank">User</span><span class="stat-lab">Level</span></div>
+        </div>
+
+        <div class="stats-title">⚡ Quick Tasks</div>
+        <div id="quick-tasks-list"></div>
+    </div>
+
+    <div id="tab-tasks" class="tab-content">
+        <div class="stats-title">📋 Available Tasks</div>
+        <div class="input-group">
+            <input type="text" id="task-search" placeholder="Search tasks..." onkeyup="filterTasks()">
+        </div>
+        <div id="all-tasks-list"></div>
+    </div>
+
+    <div id="tab-withdraw" class="tab-content">
+        <div class="stats-title">💸 Withdrawal Request</div>
+        <div class="card" style="background: white; margin: 15px; padding: 20px; border-radius: 15px; border: 1px solid var(--border);">
+            <div class="input-group" style="margin: 0 0 15px 0;">
+                <label>UPI ID</label>
+                <input type="text" id="upi-id" placeholder="example@ybl">
+            </div>
+            <div class="input-group" style="margin: 0 0 15px 0;">
+                <label>Amount (₹)</label>
+                <input type="number" id="wd-amount" placeholder="Minimum ₹100">
+            </div>
+            <button class="btn-submit" onclick="submitWithdrawal()">Request Withdrawal</button>
+        </div>
+        <div class="stats-title">⏳ Recent Requests</div>
+        <div id="wd-history" style="margin: 0 15px;"></div>
+    </div>
+
+    <div id="tab-profile" class="tab-content">
+        <div style="text-align: center; padding: 40px 20px;">
+            <img id="u-photo-lg" src="" style="width: 100px; height: 100px; border-radius: 50%; border: 4px solid white; box-shadow: 0 4px 10px rgba(0,0,0,0.1);">
+            <h2 id="u-name-lg" style="margin-top: 15px;">User Name</h2>
+            <p id="u-id-lg" style="color: var(--text-muted); font-size: 14px;">ID: 0000000</p>
+        </div>
+        <div class="stat-item" style="margin: 0 15px; text-align: left; padding: 20px;">
+            <p style="margin-bottom: 10px;"><strong>Referred By:</strong> <span id="u-ref-by">None</span></p>
+            <p style="margin-bottom: 10px;"><strong>Total Earning:</strong> ₹<span id="u-total-earn">0</span></p>
+            <button class="btn-submit" style="background: #f1f5f9; color: var(--text-main);" onclick="location.reload()">Refresh Profile</button>
+            <button class="btn-submit" onclick="copyRefLink()">Copy Referral Link</button>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <button class="nav-item active" onclick="switchTab('dashboard')"><span class="nav-icon">🏠</span>Home</button>
+        <button class="nav-item" onclick="switchTab('tasks')"><span class="nav-icon">🎯</span>Tasks</button>
+        <button class="nav-item" onclick="switchTab('withdraw')"><span class="nav-icon">💰</span>Wallet</button>
+        <button class="nav-item" onclick="switchTab('profile')"><span class="nav-icon">👤</span>Profile</button>
+    </nav>
+
+    <div id="toast"></div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const BOT_USERNAME = "ReferEarnMiniAppTesting3Bot"; // Replace with your bot username
+        const firebaseConfig = {
+  apiKey: "AIzaSyD6Zl8zG19cC8QcfzBYKGBhCCi6ijPjGWw",
+  authDomain: "telegram-mini-app-3.firebaseapp.com",
+  projectId: "telegram-mini-app-3",
+  storageBucket: "telegram-mini-app-3.firebasestorage.app",
+  messagingSenderId: "946812486932",
+  appId: "1:946812486932:web:139c3f0a86d355b287ee01"
+};
+        // --- INIT ---
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+
+        let currentUser = null;
+        let allTasks = [];
+
+        // --- CORE FUNCTIONS ---
+
+        async function initApp() {
+            const user = tg.initDataUnsafe?.user || { id: 12345, first_name: "Local Test", photo_url: "" };
+            const startParam = tg.initDataUnsafe?.start_param || null;
+
+            document.getElementById('u-avatar').src = user.photo_url || 'https://via.placeholder.com/100';
+            document.getElementById('u-photo-lg').src = user.photo_url || 'https://via.placeholder.com/100';
+            document.getElementById('u-name-head').innerText = user.first_name;
+            document.getElementById('u-name-lg').innerText = user.first_name;
+            document.getElementById('u-id-head').innerText = `ID: ${user.id}`;
+            document.getElementById('u-id-lg').innerText = `ID: ${user.id}`;
+
+            await createOrFetchUser(user, startParam);
+            listenToData();
+        }
+
+        async function createOrFetchUser(tgUser, refBy) {
+            const userRef = db.collection('users').doc(tgUser.id.toString());
+            const doc = await userRef.get();
+
+            if (!doc.exists) {
+                const newUser = {
+                    id: tgUser.id.toString(),
+                    name: tgUser.first_name,
+                    photoURL: tgUser.photo_url || '',
+                    coins: 0,
+                    reffer: 0,
+                    refferBy: refBy,
+                    tasksCompleted: 0,
+                    totalWithdrawals: 0
+                };
+                await userRef.set(newUser);
+                currentUser = newUser;
+            } else {
+                currentUser = doc.data();
+            }
+        }
+
+        function listenToData() {
+            // User Realtime
+            db.collection('users').doc(currentUser.id).onSnapshot(doc => {
+                const data = doc.data();
+                document.getElementById('u-coins').innerText = data.coins.toFixed(2);
+                document.getElementById('u-stat-ref').innerText = data.reffer;
+                document.getElementById('u-stat-tasks').innerText = data.tasksCompleted;
+                document.getElementById('u-stat-wd').innerText = data.totalWithdrawals;
+                document.getElementById('u-total-earn').innerText = (data.coins + data.totalWithdrawals).toFixed(2);
+                document.getElementById('u-ref-by').innerText = data.refferBy || 'None';
+            });
+
+            // Announcements
+            db.collection('announcements').orderBy('createdAt', 'desc').limit(1).onSnapshot(snap => {
+                if (!snap.empty) {
+                    const ann = snap.docs[0].data();
+                    document.getElementById('announcement-banner').style.display = 'block';
+                    document.getElementById('ann-text').innerText = `🔔 ${ann.title}`;
+                }
+            });
+
+            // Tasks
+            db.collection('tasks').orderBy('createdAt', 'desc').onSnapshot(snap => {
+                allTasks = snap.docs.map(doc => ({id: doc.id, ...doc.data()}));
+                renderAllTasks();
+                renderQuickTasks();
+            });
+
+            // Withdrawals
+            db.collection('withdrawals').where('userId', '==', currentUser.id)
+                .orderBy('createdAt', 'desc').limit(3).onSnapshot(snap => {
+                const container = document.getElementById('wd-history');
+                container.innerHTML = '';
+                snap.forEach(doc => {
+                    const wd = doc.data();
+                    const color = wd.status === 'pending' ? '#f59e0b' : (wd.status === 'approved' ? '#22c55e' : '#ef4444');
+                    container.innerHTML += `
+                        <div class="task-card">
+                            <div class="task-info">
+                                <h4>₹${wd.amount}</h4>
+                                <p style="font-size:10px; color:var(--text-muted)">${new Date(wd.createdAt?.toDate()).toLocaleDateString()}</p>
+                            </div>
+                            <div style="color:${color}; font-size:12px; font-weight:700; text-transform:uppercase;">${wd.status}</div>
+                        </div>
+                    `;
+                });
+            });
+        }
+
+        function renderAllTasks() {
+            const container = document.getElementById('all-tasks-list');
+            container.innerHTML = allTasks.length ? '' : '<p style="text-align:center; padding:20px; color:var(--text-muted);">No tasks available.</p>';
+            allTasks.forEach(task => {
+                container.innerHTML += createTaskHTML(task);
+            });
+        }
+
+        function renderQuickTasks() {
+            const container = document.getElementById('quick-tasks-list');
+            container.innerHTML = '';
+            allTasks.slice(0, 3).forEach(task => {
+                container.innerHTML += createTaskHTML(task);
+            });
+        }
+
+        function createTaskHTML(task) {
+            return `
+                <div class="task-card">
+                    <div class="task-info">
+                        <h4>${task.name}</h4>
+                        <span>${task.type}</span>
+                    </div>
+                    <div style="text-align:right">
+                        <div class="task-reward">₹${task.reward}</div>
+                        <button class="btn-claim" onclick="handleTask('${task.id}', '${task.link}', ${task.reward})">Claim</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function handleTask(taskId, link, reward) {
+            tg.openLink(link);
+            showToast("Verifying task...");
+            
+            const claimId = `${currentUser.id}_${taskId}`;
+            const claimRef = db.collection('user_claims').doc(claimId);
+            const userRef = db.collection('users').doc(currentUser.id);
+
+            try {
+                await db.runTransaction(async (transaction) => {
+                    const claimDoc = await transaction.get(claimRef);
+                    if (claimDoc.exists) throw "Already Claimed";
+
+                    transaction.set(claimRef, { userId: currentUser.id, taskId, claimedAt: firebase.firestore.FieldValue.serverTimestamp() });
+                    transaction.update(userRef, {
+                        coins: firebase.firestore.FieldValue.increment(reward),
+                        tasksCompleted: firebase.firestore.FieldValue.increment(1)
+                    });
+                });
+                showToast(`Success! ₹${reward} added.`);
+            } catch (e) {
+                showToast(e === "Already Claimed" ? "You already claimed this task!" : "Failed to claim.");
+            }
+        }
+
+        async function submitWithdrawal() {
+            const upi = document.getElementById('upi-id').value;
+            const amt = parseFloat(document.getElementById('wd-amount').value);
+            const userSnap = await db.collection('users').doc(currentUser.id).get();
+            const currentCoins = userSnap.data().coins;
+
+            if (!upi || isNaN(amt)) return showToast("Enter valid details");
+            if (amt < 100) return showToast("Minimum withdrawal is ₹100");
+            if (amt > currentCoins) return showToast("Insufficient balance");
+
+            await db.collection('withdrawals').add({
+                userId: currentUser.id,
+                upi,
+                amount: amt,
+                status: 'pending',
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+
+            await db.collection('users').doc(currentUser.id).update({
+                coins: firebase.firestore.FieldValue.increment(-amt)
+            });
+
+            showToast("Withdrawal Requested!");
+            document.getElementById('wd-amount').value = '';
+        }
+
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            
+            document.getElementById(`tab-${tab}`).classList.add('active');
+            const navs = document.querySelectorAll('.nav-item');
+            const index = ['dashboard', 'tasks', 'withdraw', 'profile'].indexOf(tab);
+            navs[index].classList.add('active');
+        }
+
+        function copyRefLink() {
+            const link = `https://t.me/${BOT_USERNAME}?start=${currentUser.id}`;
+            const el = document.createElement('textarea');
+            el.value = link;
+            document.body.appendChild(el);
+            el.select();
+            document.execCommand('copy');
+            document.body.removeChild(el);
+            showToast("Referral link copied!");
+        }
+
+        function filterTasks() {
+            const query = document.getElementById('task-search').value.toLowerCase();
+            const cards = document.querySelectorAll('#all-tasks-list .task-card');
+            cards.forEach(card => {
+                const text = card.innerText.toLowerCase();
+                card.style.display = text.includes(query) ? 'flex' : 'none';
+            });
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.style.display = 'block';
+            setTimeout(() => t.style.display = 'none', 3000);
+        }
+
+        // Run App
+        initApp();
+    </script>
+</body>
+</html>
